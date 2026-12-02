@@ -30,50 +30,41 @@ STOPWORDS = {
     "list", "please", "does", "more", "explain", "describe",
 }
 
-# Tier 1: Primary Gemini generator LLM
-gemini_llm = ChatGoogleGenerativeAI(
-    model="gemini-1.5-flash",
-    temperature=0,
-    google_api_key=settings.GEMINI_API_KEY,
-    timeout=10,
-    max_retries=0,
-)
-
-# Tier 2: Primary Groq generator LLM
+# Tier 1: Primary Groq generator LLM
 fast_generator_llm = ChatGroq(
-    model="llama3-8b-8192",
+    model="openai/gpt-oss-20b",
     temperature=0.2,
     max_tokens=350,
     api_key=settings.GROQ_API_KEY,
-    timeout=8,
+    timeout=10,
     max_retries=0,
 )
 
-# Tier 3: Fallback Gemini generator LLM
-gemini_fallback_llm = ChatGoogleGenerativeAI(
-    model="gemini-1.5-pro",
+# Tier 2: Primary Gemini generator LLM
+gemini_llm = ChatGoogleGenerativeAI(
+    model="gemini-2.0-flash",
     temperature=0,
     google_api_key=settings.GEMINI_API_KEY,
     timeout=10,
     max_retries=0,
 )
 
-# Tier 4: Fallback Groq generator LLM
+# Tier 3: Fallback Groq generator LLM
 groq_fallback_llm = ChatGroq(
-    model="mixtral-8x7b-32768",
+    model="openai/gpt-oss-120b",
     temperature=0.2,
     max_tokens=350,
     api_key=settings.GROQ_API_KEY,
-    timeout=8,
+    timeout=10,
     max_retries=0,
 )
 
 # Grading & verification LLM (for pure-Qdrant CRAG / Self-RAG mode)
 groq_llm = ChatGroq(
-    model="llama3-8b-8192",
+    model="openai/gpt-oss-20b",
     temperature=0,
     api_key=settings.GROQ_API_KEY,
-    timeout=8,
+    timeout=10,
     max_retries=0,
 )
 
@@ -387,10 +378,9 @@ async def generate(state: GraphState) -> Dict[str, Any]:
     ]
 
     candidates = [
-        ("Gemini gemini-1.5-flash", gemini_llm),
-        ("Groq llama3-8b-8192", fast_generator_llm),
-        ("Gemini gemini-1.5-pro", gemini_fallback_llm),
-        ("Groq mixtral-8x7b-32768", groq_fallback_llm),
+        ("Groq openai/gpt-oss-20b", fast_generator_llm),
+        ("Gemini gemini-2.0-flash", gemini_llm),
+        ("Groq openai/gpt-oss-120b", groq_fallback_llm),
     ]
 
     response = None
