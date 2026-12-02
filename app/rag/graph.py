@@ -60,7 +60,7 @@ gemini_fallback_llm = ChatGoogleGenerativeAI(
 
 # Tier 4: Fallback Groq generator LLM
 groq_fallback_llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model="mixtral-8x7b-32768",
     temperature=0.2,
     max_tokens=350,
     api_key=settings.GROQ_API_KEY,
@@ -390,7 +390,7 @@ async def generate(state: GraphState) -> Dict[str, Any]:
         ("Gemini gemini-1.5-flash", gemini_llm),
         ("Groq llama3-8b-8192", fast_generator_llm),
         ("Gemini gemini-1.5-pro", gemini_fallback_llm),
-        ("Groq llama-3.3-70b-versatile", groq_fallback_llm),
+        ("Groq mixtral-8x7b-32768", groq_fallback_llm),
     ]
 
     response = None
