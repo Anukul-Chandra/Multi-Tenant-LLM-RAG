@@ -16,8 +16,8 @@ class Settings(BaseSettings):
     LLAMA_CLOUD_API_KEY: Optional[str] = None
     ADMIN_API_KEY: Optional[str] = None
 
-    GROQ_MODEL: str = "qwen/qwen3.8-27b"
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GROQ_MODEL: str = "llama3-8b-8192"
+    GEMINI_MODEL: str = "gemini-1.5-flash"
 
 
 settings = Settings()

@@ -30,48 +30,50 @@ STOPWORDS = {
     "list", "please", "does", "more", "explain", "describe",
 }
 
-# Ultra-fast primary generator LLM
+# Tier 1: Primary Gemini generator LLM
+gemini_llm = ChatGoogleGenerativeAI(
+    model="gemini-1.5-flash",
+    temperature=0,
+    google_api_key=settings.GEMINI_API_KEY,
+    timeout=8,
+    max_retries=0,
+)
+
+# Tier 2: Primary Groq generator LLM
 fast_generator_llm = ChatGroq(
-    model="llama-3.1-8b-instant",
+    model="llama3-8b-8192",
     temperature=0.2,
     max_tokens=350,
     api_key=settings.GROQ_API_KEY,
-    timeout=15,
+    timeout=8,
+    max_retries=0,
+)
+
+# Tier 3: Fallback Gemini generator LLM
+gemini_fallback_llm = ChatGoogleGenerativeAI(
+    model="gemini-2.0-flash",
+    temperature=0,
+    google_api_key=settings.GEMINI_API_KEY,
+    timeout=8,
+    max_retries=0,
+)
+
+# Tier 4: Fallback Groq generator LLM
+groq_fallback_llm = ChatGroq(
+    model="mixtral-8x7b-32768",
+    temperature=0.2,
+    max_tokens=350,
+    api_key=settings.GROQ_API_KEY,
+    timeout=8,
     max_retries=0,
 )
 
 # Grading & verification LLM (for pure-Qdrant CRAG / Self-RAG mode)
 groq_llm = ChatGroq(
-    model=settings.GROQ_MODEL,
+    model="llama3-8b-8192",
     temperature=0,
     api_key=settings.GROQ_API_KEY,
-    timeout=15,
-    max_retries=0,
-)
-
-# Fallback answer generation LLMs
-gemini_llm = ChatGoogleGenerativeAI(
-    model=settings.GEMINI_MODEL,
-    temperature=0,
-    google_api_key=settings.GEMINI_API_KEY,
-    timeout=15,
-    max_retries=0,
-)
-
-gemini_stable_llm = ChatGoogleGenerativeAI(
-    model="gemini-2.5-flash",
-    temperature=0,
-    google_api_key=settings.GEMINI_API_KEY,
-    timeout=15,
-    max_retries=0,
-)
-
-groq_fallback_llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
-    temperature=0.2,
-    max_tokens=350,
-    api_key=settings.GROQ_API_KEY,
-    timeout=15,
+    timeout=8,
     max_retries=0,
 )
 
@@ -385,12 +387,11 @@ async def generate(state: GraphState) -> Dict[str, Any]:
     ]
 
     candidates = [
-        ("Groq llama-3.1-8b-instant", fast_generator_llm),
-        (f"Gemini {settings.GEMINI_MODEL}", gemini_llm),
+        ("Gemini gemini-1.5-flash", gemini_llm),
+        ("Groq llama3-8b-8192", fast_generator_llm),
+        ("Gemini gemini-2.0-flash", gemini_fallback_llm),
+        ("Groq mixtral-8x7b-32768", groq_fallback_llm),
     ]
-    if settings.GEMINI_MODEL != "gemini-2.5-flash":
-        candidates.append(("Gemini gemini-2.5-flash", gemini_stable_llm))
-    candidates.append(("Groq llama-3.3-70b-versatile", groq_fallback_llm))
 
     response = None
     for label, llm_client in candidates:
