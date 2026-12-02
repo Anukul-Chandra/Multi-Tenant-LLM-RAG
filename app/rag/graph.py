@@ -35,7 +35,7 @@ gemini_llm = ChatGoogleGenerativeAI(
     model="gemini-1.5-flash",
     temperature=0,
     google_api_key=settings.GEMINI_API_KEY,
-    timeout=8,
+    timeout=10,
     max_retries=0,
 )
 
@@ -51,16 +51,16 @@ fast_generator_llm = ChatGroq(
 
 # Tier 3: Fallback Gemini generator LLM
 gemini_fallback_llm = ChatGoogleGenerativeAI(
-    model="gemini-2.0-flash",
+    model="gemini-1.5-pro",
     temperature=0,
     google_api_key=settings.GEMINI_API_KEY,
-    timeout=8,
+    timeout=10,
     max_retries=0,
 )
 
 # Tier 4: Fallback Groq generator LLM
 groq_fallback_llm = ChatGroq(
-    model="mixtral-8x7b-32768",
+    model="llama-3.3-70b-versatile",
     temperature=0.2,
     max_tokens=350,
     api_key=settings.GROQ_API_KEY,
@@ -389,8 +389,8 @@ async def generate(state: GraphState) -> Dict[str, Any]:
     candidates = [
         ("Gemini gemini-1.5-flash", gemini_llm),
         ("Groq llama3-8b-8192", fast_generator_llm),
-        ("Gemini gemini-2.0-flash", gemini_fallback_llm),
-        ("Groq mixtral-8x7b-32768", groq_fallback_llm),
+        ("Gemini gemini-1.5-pro", gemini_fallback_llm),
+        ("Groq llama-3.3-70b-versatile", groq_fallback_llm),
     ]
 
     response = None
@@ -399,7 +399,7 @@ async def generate(state: GraphState) -> Dict[str, Any]:
             response = await llm_client.ainvoke(messages)
             break
         except Exception as exc:
-            warning_msg = f"Generator '{label}' unavailable, trying next fallback: {exc}"
+            warning_msg = f"Generator '{label}' failed ({type(exc).__name__}): {exc}"
             print(f"[Generation] Warning: {warning_msg}", flush=True)
             logger.warning(warning_msg)
 
