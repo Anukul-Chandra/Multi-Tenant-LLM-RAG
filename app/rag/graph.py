@@ -16,6 +16,7 @@ from app.rag.state import GraphState
 logger = logging.getLogger(__name__)
 
 FALLBACK_ANSWER = "I do not have that information in our official documents."
+OUTAGE_ANSWER = "The AI service is temporarily experiencing high demand. Please try your question again in a few seconds."
 
 STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
@@ -48,11 +49,28 @@ groq_llm = ChatGroq(
     max_retries=0,
 )
 
-# Fallback answer generation LLM
+# Fallback answer generation LLMs
 gemini_llm = ChatGoogleGenerativeAI(
     model=settings.GEMINI_MODEL,
     temperature=0,
     google_api_key=settings.GEMINI_API_KEY,
+    timeout=15,
+    max_retries=0,
+)
+
+gemini_stable_llm = ChatGoogleGenerativeAI(
+    model="gemini-2.5-flash",
+    temperature=0,
+    google_api_key=settings.GEMINI_API_KEY,
+    timeout=15,
+    max_retries=0,
+)
+
+groq_fallback_llm = ChatGroq(
+    model="llama-3.3-70b-versatile",
+    temperature=0.2,
+    max_tokens=350,
+    api_key=settings.GROQ_API_KEY,
     timeout=15,
     max_retries=0,
 )
@@ -366,15 +384,28 @@ async def generate(state: GraphState) -> Dict[str, Any]:
         HumanMessage(content=f"{context_text}\n\nQuestion: {question}"),
     ]
 
-    try:
-        response = await fast_generator_llm.ainvoke(messages)
-    except Exception as e:
-        warning_msg = f"Groq primary generator unavailable, falling back to Gemini: {e}"
-        print(f"[Generation] Warning: {warning_msg}")
-        logger.warning(warning_msg)
-        response = await gemini_llm.ainvoke(messages)
+    candidates = [
+        ("Groq llama-3.1-8b-instant", fast_generator_llm),
+        (f"Gemini {settings.GEMINI_MODEL}", gemini_llm),
+    ]
+    if settings.GEMINI_MODEL != "gemini-2.5-flash":
+        candidates.append(("Gemini gemini-2.5-flash", gemini_stable_llm))
+    candidates.append(("Groq llama-3.3-70b-versatile", groq_fallback_llm))
+
+    response = None
+    for label, llm_client in candidates:
+        try:
+            response = await llm_client.ainvoke(messages)
+            break
+        except Exception as exc:
+            warning_msg = f"Generator '{label}' unavailable, trying next fallback: {exc}"
+            print(f"[Generation] Warning: {warning_msg}", flush=True)
+            logger.warning(warning_msg)
 
     llm_ms = round((time.perf_counter() - t0) * 1000, 1)
+    if response is None:
+        return {"generation": OUTAGE_ANSWER, "sources": [], "is_grounded": True, "llm_ms": llm_ms}
+
     generation = _strip_think_tags(str(response.content))
 
     if FALLBACK_ANSWER.lower() in generation.lower():
@@ -399,7 +430,7 @@ async def check_hallucination(state: GraphState) -> Dict[str, Any]:
     generation = state.get("generation", "")
     current_sources = list(state.get("sources", []))
 
-    if FALLBACK_ANSWER.lower() in generation.strip().lower():
+    if FALLBACK_ANSWER.lower() in generation.strip().lower() or OUTAGE_ANSWER.lower() in generation.strip().lower():
         return {"is_grounded": True, "sources": []}
 
     context_text = _build_combined_context(documents, page_context, question=question)
