@@ -438,12 +438,6 @@
         badgesHtml += `<span style="display: inline-block; background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 10px; border: 1px solid #fde68a; margin-right: 4px;">⚠ Fallback</span>`;
       }
 
-      if (data.sources && data.sources.length > 0) {
-        badgesHtml += data.sources.map(s =>
-          `<span style="display: inline-block; background: #f1f5f9; color: #475569; font-size: 10px; padding: 1px 6px; border-radius: 4px; border: 1px solid #e2e8f0; margin-right: 4px;">📄 ${escapeHtml(s)}</span>`
-        ).join("");
-      }
-
       aiMsg.innerHTML = `
         <div>${formatMarkdown(data.answer)}</div>
         ${badgesHtml ? `<div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-wrap: wrap; gap: 4px;">${badgesHtml}</div>` : ""}
