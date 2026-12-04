@@ -66,18 +66,46 @@
     }
   }
 
-  // Lightweight Markdown Formatter
+  // Dynamically load marked.js for full GFM Markdown & table rendering
+  if (typeof window.marked === "undefined" && !document.querySelector('script[src*="marked.min.js"]')) {
+    const markedScript = document.createElement("script");
+    markedScript.src = "https://cdn.jsdelivr.net/npm/marked/marked.min.js";
+    markedScript.async = true;
+    document.head.appendChild(markedScript);
+  }
+
+  // Sanitize HTML output to block scripts or inline event handlers
+  function sanitizeHtml(html) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = html;
+    tmp.querySelectorAll("script, iframe, object, embed").forEach((el) => el.remove());
+    tmp.querySelectorAll("*").forEach((el) => {
+      for (const attr of Array.from(el.attributes)) {
+        if (attr.name.toLowerCase().startsWith("on") || (attr.name === "href" && attr.value.trim().toLowerCase().startsWith("javascript:"))) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    });
+    return tmp.innerHTML;
+  }
+
+  // Full Markdown Formatter (uses marked.js when loaded, with lightweight fallback)
   function formatMarkdown(text) {
     if (!text) return "";
-    let escaped = text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
 
+    if (window.marked && typeof window.marked.parse === "function") {
+      try {
+        const rawHtml = window.marked.parse(text, { gfm: true, breaks: true });
+        return sanitizeHtml(rawHtml);
+      } catch (e) {
+        // Fall through to lightweight formatter
+      }
+    }
+
+    let escaped = escapeHtml(text);
     escaped = escaped.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-    escaped = escaped.replace(/`([^`]+)`/g, '<code style="background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 4px; font-family: monospace; font-size: 0.9em;">$1</code>');
+    escaped = escaped.replace(/\*(.*?)\*/g, "<em>$1</em>");
+    escaped = escaped.replace(/`([^`]+)`/g, '<code>$1</code>');
 
     const lines = escaped.split("\n");
     let inList = false;
@@ -87,10 +115,10 @@
       const bulletMatch = line.match(/^(\s*)[\*\-]\s+(.*)$/);
       if (bulletMatch) {
         if (!inList) {
-          formattedLines.push('<ul style="margin: 4px 0; padding-left: 18px; list-style-type: disc;">');
+          formattedLines.push("<ul>");
           inList = true;
         }
-        formattedLines.push(`<li style="margin: 2px 0;">${bulletMatch[2]}</li>`);
+        formattedLines.push(`<li>${bulletMatch[2]}</li>`);
       } else {
         if (inList) {
           formattedLines.push("</ul>");
@@ -191,6 +219,77 @@
       filter: drop-shadow(0 0 8px rgba(0, 245, 160, 0.55));
       animation: helloFloat 2.6s ease-in-out infinite;
       z-index: 2;
+    }
+    @keyframes chatMsgFloatIn {
+      0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.96);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    #swiss-rag-messages {
+      scroll-behavior: smooth;
+    }
+    .chat-message {
+      animation: chatMsgFloatIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .chat-message:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(0, 210, 255, 0.14) !important;
+    }
+    #swiss-rag-messages .swiss-rag-md p {
+      margin: 4px 0;
+    }
+    #swiss-rag-messages .swiss-rag-md p:first-child {
+      margin-top: 0;
+    }
+    #swiss-rag-messages .swiss-rag-md p:last-child {
+      margin-bottom: 0;
+    }
+    #swiss-rag-messages .swiss-rag-md ul,
+    #swiss-rag-messages .swiss-rag-md ol {
+      margin: 6px 0;
+      padding-left: 18px;
+    }
+    #swiss-rag-messages .swiss-rag-md li {
+      margin: 2px 0;
+    }
+    #swiss-rag-messages .swiss-rag-md code {
+      background: rgba(0, 0, 0, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 0.9em;
+    }
+    #swiss-rag-messages .swiss-rag-md table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin: 8px 0;
+      font-size: 12.5px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(0, 210, 255, 0.15);
+      display: block;
+      overflow-x: auto;
+    }
+    #swiss-rag-messages .swiss-rag-md th {
+      background: rgba(0, 210, 255, 0.08);
+      font-weight: 600;
+      text-align: left;
+      padding: 6px 10px;
+      border-bottom: 1px solid rgba(0, 210, 255, 0.15);
+    }
+    #swiss-rag-messages .swiss-rag-md td {
+      padding: 6px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    #swiss-rag-messages .swiss-rag-md tr:last-child td {
+      border-bottom: none;
     }
     @media (max-width: 639px) {
       #swiss-rag-launcher-btn.swiss-rag-launcher-mascot,
@@ -322,7 +421,7 @@
 
     <!-- Messages Container -->
     <div id="swiss-rag-messages" style="flex: 1; overflow-y: auto; padding: 14px; background: #f8fafc; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.5; color: #1e293b;">
-      <div style="align-self: flex-start; max-width: 85%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; border-top-left-radius: 2px; padding: 10px 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.03);">
+      <div class="chat-message" style="align-self: flex-start; max-width: 85%; background: #ffffff; border: 1px solid rgba(0, 210, 255, 0.18); border-radius: 14px; border-top-left-radius: 4px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0, 210, 255, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);">
         Hello! I can answer questions grounded in official <strong>${escapeHtml(projectId)}</strong> documents. How can I help?
       </div>
     </div>
@@ -374,6 +473,10 @@
   const messagesEl = popup.querySelector("#swiss-rag-messages");
   const submitBtn = popup.querySelector("#swiss-rag-submit");
 
+  function scrollToBottom() {
+    messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
+  }
+
   form.onsubmit = async function (e) {
     e.preventDefault();
     const query = input.value.trim();
@@ -381,20 +484,22 @@
 
     // Append User Message
     const userMsg = document.createElement("div");
-    userMsg.style.cssText = "align-self: flex-end; max-width: 85%; background: #0f172a; color: #ffffff; border-radius: 12px; border-top-right-radius: 2px; padding: 10px 12px; font-size: 13px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); word-break: break-word;";
+    userMsg.className = "chat-message";
+    userMsg.style.cssText = "align-self: flex-end; max-width: 85%; background: #0f172a; color: #ffffff; border: 1px solid rgba(0, 210, 255, 0.22); border-radius: 14px; border-top-right-radius: 4px; padding: 10px 12px; font-size: 13px; box-shadow: 0 2px 10px rgba(0, 210, 255, 0.1), 0 1px 3px rgba(0,0,0,0.08); word-break: break-word;";
     userMsg.innerText = query;
     messagesEl.appendChild(userMsg);
     input.value = "";
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    scrollToBottom();
 
     // Show Thinking Placeholder
     submitBtn.disabled = true;
     submitBtn.style.opacity = "0.5";
     const thinkingEl = document.createElement("div");
-    thinkingEl.style.cssText = "align-self: flex-start; max-width: 85%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; border-top-left-radius: 2px; padding: 10px 12px; font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 6px;";
+    thinkingEl.className = "chat-message";
+    thinkingEl.style.cssText = "align-self: flex-start; max-width: 85%; background: #ffffff; border: 1px solid rgba(0, 210, 255, 0.18); border-radius: 14px; border-top-left-radius: 4px; padding: 10px 12px; font-size: 12px; color: #64748b; box-shadow: 0 2px 8px rgba(0, 210, 255, 0.06); display: flex; align-items: center; gap: 6px;";
     thinkingEl.innerHTML = `<span>Searching & verifying...</span>`;
     messagesEl.appendChild(thinkingEl);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    scrollToBottom();
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 45000);
@@ -429,7 +534,8 @@
       if (thinkingEl.parentNode) thinkingEl.remove();
 
       const aiMsg = document.createElement("div");
-      aiMsg.style.cssText = "align-self: flex-start; max-width: 90%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; border-top-left-radius: 2px; padding: 10px 12px; font-size: 13px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); word-break: break-word;";
+      aiMsg.className = "chat-message";
+      aiMsg.style.cssText = "align-self: flex-start; max-width: 90%; background: #ffffff; border: 1px solid rgba(0, 210, 255, 0.18); border-radius: 14px; border-top-left-radius: 4px; padding: 10px 12px; font-size: 13px; box-shadow: 0 2px 10px rgba(0, 210, 255, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05); word-break: break-word;";
 
       let badgesHtml = "";
       if (data.grounded) {
@@ -439,14 +545,15 @@
       }
 
       aiMsg.innerHTML = `
-        <div>${formatMarkdown(data.answer)}</div>
+        <div class="swiss-rag-md">${formatMarkdown(data.answer)}</div>
         ${badgesHtml ? `<div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-wrap: wrap; gap: 4px;">${badgesHtml}</div>` : ""}
       `;
       messagesEl.appendChild(aiMsg);
     } catch (err) {
       if (thinkingEl.parentNode) thinkingEl.remove();
       const errMsg = document.createElement("div");
-      errMsg.style.cssText = "align-self: flex-start; max-width: 85%; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 10px 12px; font-size: 12px;";
+      errMsg.className = "chat-message";
+      errMsg.style.cssText = "align-self: flex-start; max-width: 85%; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 14px; padding: 10px 12px; font-size: 12px; box-shadow: 0 2px 8px rgba(220, 38, 38, 0.08);";
       if (err && err.name === "AbortError") {
         errMsg.innerText = "Request timed out after 45s. Please try again.";
       } else {
@@ -458,7 +565,7 @@
       if (thinkingEl.parentNode) thinkingEl.remove();
       submitBtn.disabled = false;
       submitBtn.style.opacity = "1";
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      scrollToBottom();
     }
   };
 })();
